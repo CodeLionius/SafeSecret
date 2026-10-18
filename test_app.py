@@ -1,8 +1,10 @@
 import os
 import pytest
-from app import app, secrets_store, limiter
+from app import app, secrets_store, storage, limiter
 import time
 import io
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 
 @pytest.fixture
@@ -43,6 +45,47 @@ def test_secret_lifecycle(client):
     assert b'my secret' in resp.data
     # Secret should be destroyed after read
     assert key not in secrets_store
+
+
+def test_concurrent_secret_reads_only_reveal_once(client):
+    clear_store()
+    client.post('/', data={
+        'message': 'one-time secret',
+        'pin': '12345',
+        'exp': '1',
+        'exp_unit': 'minutes'
+    })
+    key = next(iter(secrets_store))
+    start = threading.Barrier(2)
+
+    def read_secret():
+        with app.test_client() as concurrent_client:
+            start.wait(timeout=5)
+            return concurrent_client.post(
+                f'/combo/{key}', data={'pin': '12345'}
+            ).data
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        responses = list(executor.map(lambda _: read_secret(), range(2)))
+
+    assert sum(b'one-time secret' in response for response in responses) == 1
+    assert key not in secrets_store
+    assert storage.load(key) is None
+
+
+def test_created_page_does_not_print_secret_link(client, capsys):
+    clear_store()
+    client.post('/', data={
+        'message': 'private',
+        'pin': '12345',
+        'exp': '1',
+        'exp_unit': 'minutes'
+    })
+    key = next(iter(secrets_store))
+
+    client.get(f'/created?key={key}')
+
+    assert key not in capsys.readouterr().out
 
 
 # Test wrong PIN and attempts

@@ -76,6 +76,7 @@ The app can be deployed to any standard Python environment. For a live demo, see
 - **Encryption:** All secrets and files are encrypted in memory using a Fernet key. The key must be kept secret and set via the `FERNET_KEY` environment variable.
 - **No persistent storage:** By default, secrets and files are only stored in memory and are lost if the server restarts.
 - **No logging of secrets or PINs.**
+- Secret consumption is atomic only within one app process; do not run multiple workers against this in-memory store.
 - **Always use HTTPS in production.**
 - **Files are securely deleted from memory after use or expiry.**
 

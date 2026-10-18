@@ -1,6 +1,7 @@
 from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, make_response
 from werkzeug.security import generate_password_hash, check_password_hash
 from cryptography.fernet import Fernet
+from functools import wraps
 import uuid
 import time
 import os
@@ -22,6 +23,15 @@ app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 # In-memory storage: {key: {enc_message, pin_hash, expire_at, read}}
 # NOTE: In-memory storage is not suitable for production scale-out or persistence.
 secrets_store = {}
+secret_store_lock = threading.RLock()
+
+
+def synchronized_secret_store(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        with secret_store_lock:
+            return view(*args, **kwargs)
+    return wrapped
 
 
 class StorageBackend:
@@ -127,6 +137,7 @@ limiter = Limiter(
 # --- Routes ---
 
 @app.route('/', methods=['GET', 'POST'])
+@synchronized_secret_store
 def index():
     if request.method == 'POST':
         message = request.form.get('message', '').strip()
@@ -181,6 +192,7 @@ def index():
 
 
 @app.route('/download_file_temp/<filename>')
+@synchronized_secret_store
 def download_file_temp(filename):
     # This is a temp route for demo: serve the file from the last accessed combo secret
     # In production, you would want a more secure approach
@@ -195,6 +207,7 @@ def download_file_temp(filename):
 
 
 @app.route('/combo/<key>', methods=['GET', 'POST'])
+@synchronized_secret_store
 def combo_secret(key):
     entry = secrets_store.get(key)
     if not entry:
@@ -222,14 +235,16 @@ def combo_secret(key):
             files = entry.get('files', {})
             entry['read'] = True
             secrets_store.pop(key, None)
-            set_file_entry(key, entry)  # Mark as read in file backend too
+            delete_file_entry(key)
             globals()['last_combo_files'] = files
             return render_template('show_combo.html', message=message, files=files)
         else:
             entry['attempts'] += 1
             if entry['attempts'] >= 3:
                 secrets_store.pop(key, None)
+                delete_file_entry(key)
                 return render_template('error.html', message='Too many incorrect attempts. Secret destroyed.')
+            set_file_entry(key, entry)
             flash('Incorrect PIN.', 'danger')
             return render_template('enter_pin.html', key=key)
     return render_template('enter_pin.html', key=key)
@@ -237,6 +252,7 @@ def combo_secret(key):
 
 @app.route('/upload', methods=['POST'])
 @limiter.exempt  # TEMPORARY: Disable rate limiting for uploads
+@synchronized_secret_store
 def upload_file():
     try:
         filename = request.form.get('filename')
@@ -323,6 +339,7 @@ def upload_file():
 
 
 @app.route('/created')
+@synchronized_secret_store
 def created():
     key = request.args.get('key')
     entry = get_file_entry(key)
@@ -348,9 +365,7 @@ def created():
                 'link': url_for('download_file', key=key, filename=filename, _external=True),
                 'complete': is_complete
             })
-    print('DEBUG: key =', key)
     share_link = url_for('combo_secret', key=key, _external=True)
-    print('DEBUG: share_link =', share_link)
     return render_template(
         'created.html',
         message=message,
@@ -374,6 +389,7 @@ def secure_delete_fileinfo(fileinfo):
 
 # --- Expired secret cleanup (on each request) ---
 @app.before_request
+@synchronized_secret_store
 def cleanup_expired():
     now = int(time.time())
     expired = [k for k, v in secrets_store.items() if v['expire_at'] < now or v['read']]
@@ -392,6 +408,7 @@ def cleanup_expired():
 # --- Secure delete and reset on download ---
 @app.route('/download/<key>/<filename>', methods=['GET', 'POST'])
 @limiter.exempt
+@synchronized_secret_store
 def download_file(key, filename):
     entry = get_file_entry(key)
     now = int(time.time())
