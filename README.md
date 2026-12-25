@@ -89,6 +89,11 @@ Use the exact HTTPS hostname for `PUBLIC_BASE_URL`. Keep `FERNET_KEY` unchanged
 after deployment because it is required to decrypt secrets already stored in
 memory. Secrets are lost whenever the Render instance restarts.
 
+When a Render deployment does not yet provide `SECRET_KEY` or `FERNET_KEY`, the
+app generates process-local fallback keys so it can start. These fallbacks are
+not stable across restarts and must not replace the stable environment variables
+above for an established deployment.
+
 The current secret store is memory-only and process-local; use one worker and
 expect secrets to be lost on restart. Do not set `STORAGE_MODE` to a disk mode.
 For multi-worker rate limiting, configure `RATELIMIT_STORAGE_URI` to a shared

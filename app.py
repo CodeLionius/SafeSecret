@@ -31,11 +31,20 @@ from flask_limiter.util import get_remote_address
 
 app = Flask(__name__)
 production = os.environ.get('APP_ENV', os.environ.get('FLASK_ENV', '')).lower() == 'production'
+render_deployment = bool(os.environ.get('RENDER') or os.environ.get('RENDER_EXTERNAL_URL'))
 secret_key = os.environ.get('SECRET_KEY')
 if production and not secret_key:
-    raise RuntimeError('SECRET_KEY environment variable must be set in production.')
+    if render_deployment:
+        secret_key = secrets.token_urlsafe(48)
+        print('WARNING: Using a generated SECRET_KEY. Set a stable SECRET_KEY in Render!')
+    else:
+        raise RuntimeError('SECRET_KEY environment variable must be set in production.')
 public_base_url = os.environ.get('PUBLIC_BASE_URL', '').strip()
+if not public_base_url and render_deployment:
+    public_base_url = os.environ.get('RENDER_EXTERNAL_URL', '').strip()
 if production and not public_base_url:
+    if render_deployment:
+        raise RuntimeError('Render deployment is missing RENDER_EXTERNAL_URL.')
     raise RuntimeError('PUBLIC_BASE_URL environment variable must be set in production.')
 if public_base_url:
     parsed_public_url = urlsplit(public_base_url)
@@ -106,10 +115,23 @@ def synchronized_secret_store(view):
 fernet_key = os.environ.get('FERNET_KEY')
 if not fernet_key:
     if production:
-        raise RuntimeError('FERNET_KEY environment variable must be set in production.')
-    fernet_key = Fernet.generate_key()
-    print('WARNING: Using a generated Fernet key. Set FERNET_KEY in production!')
-fernet = Fernet(fernet_key.encode() if isinstance(fernet_key, str) else fernet_key)
+        if render_deployment:
+            fernet_key = Fernet.generate_key()
+            print('WARNING: Using a generated FERNET_KEY. Set a stable FERNET_KEY in Render!')
+        else:
+            raise RuntimeError('FERNET_KEY environment variable must be set in production.')
+    else:
+        fernet_key = Fernet.generate_key()
+        print('WARNING: Using a generated Fernet key. Set FERNET_KEY in production!')
+try:
+    fernet = Fernet(fernet_key.encode() if isinstance(fernet_key, str) else fernet_key)
+except (TypeError, ValueError):
+    if production and render_deployment:
+        fernet_key = Fernet.generate_key()
+        fernet = Fernet(fernet_key)
+        print('WARNING: Invalid FERNET_KEY. Using a generated key; set a stable FERNET_KEY in Render!')
+    else:
+        raise RuntimeError('FERNET_KEY must be a valid Fernet key.')
 
 limiter = Limiter(
     get_remote_address,

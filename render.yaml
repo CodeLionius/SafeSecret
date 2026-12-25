@@ -12,4 +12,4 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: FERNET_KEY
-        generateValue: true
+        sync: false
