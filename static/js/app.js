@@ -23,20 +23,113 @@ document.addEventListener('DOMContentLoaded', function () {
     const boxes = document.querySelectorAll('.pin-box');
     const pinField = document.getElementById('pin');
     if (boxes.length > 0 && pinField) {
+        const syncPin = () => {
+            pinField.value = Array.from(boxes, box => box.value).join('');
+        };
+
         boxes.forEach((box, idx) => {
             box.addEventListener('input', function () {
-                if (this.value.length === 1 && idx < boxes.length - 1) {
+                this.value = this.value.replace(/[^A-Za-z0-9]/g, '').slice(-1);
+                syncPin();
+                if (this.value && idx < boxes.length - 1) {
                     boxes[idx + 1].focus();
                 }
-                let pin = '';
-                boxes.forEach(b => pin += b.value);
-                pinField.value = pin;
             });
             box.addEventListener('keydown', function (e) {
-                if (e.key === 'Backspace' && this.value === '' && idx > 0) {
+                if (e.key === 'Backspace' && !this.value && idx > 0) {
+                    e.preventDefault();
                     boxes[idx - 1].focus();
+                    boxes[idx - 1].value = '';
+                    syncPin();
+                } else if (e.key === 'ArrowLeft' && idx > 0) {
+                    e.preventDefault();
+                    boxes[idx - 1].focus();
+                } else if (e.key === 'ArrowRight' && idx < boxes.length - 1) {
+                    e.preventDefault();
+                    boxes[idx + 1].focus();
                 }
             });
+            box.addEventListener('paste', function (e) {
+                const pasted = e.clipboardData?.getData('text').replace(/\s/g, '') || '';
+                if (!/^[A-Za-z0-9]{5}$/.test(pasted)) return;
+                e.preventDefault();
+                Array.from(pasted).forEach((character, characterIndex) => {
+                    boxes[characterIndex].value = character;
+                });
+                syncPin();
+                boxes[boxes.length - 1].focus();
+            });
+            box.addEventListener('blur', function () {
+                syncPin();
+            });
+        });
+    }
+
+    // Keep the advertised lifetime range aligned with the selected unit.
+    const expiration = document.getElementById('exp');
+    const expirationUnit = document.getElementById('exp_unit');
+    const expirationHelp = document.getElementById('expiration-help');
+    if (expiration && expirationUnit && expirationHelp) {
+        const updateExpirationLimit = () => {
+            const hoursSelected = expirationUnit.value === 'hours';
+            const max = hoursSelected ? 24 : 1440;
+            expiration.max = String(max);
+            expiration.setCustomValidity(
+                Number(expiration.value) > max ? `Maximum is ${max} ${hoursSelected ? 'hours' : 'minutes'}.` : ''
+            );
+            if (Number(expiration.value) > max) {
+                expiration.setAttribute('aria-invalid', 'true');
+                expirationHelp.textContent = `Maximum is ${max} ${hoursSelected ? 'hours' : 'minutes'}; reduce the value to continue.`;
+            } else {
+                expiration.removeAttribute('aria-invalid');
+                expirationHelp.textContent = hoursSelected
+                    ? 'Maximum: 24 hours.'
+                    : 'Maximum: 1440 minutes (24 hours).';
+            }
+        };
+        expirationUnit.addEventListener('change', updateExpirationLimit);
+        expiration.addEventListener('input', updateExpirationLimit);
+        updateExpirationLimit();
+    }
+
+    // Validate file limits before submission and announce the selected files.
+    const fileInput = document.getElementById('fileInputFiles');
+    const fileList = document.getElementById('fileList');
+    if (fileInput && fileList) {
+        const maxFileCount = 5;
+        const maxTotalBytes = 10 * 1024 * 1024;
+        const maxTotalSize = '10.49 MB';
+        const sizeFormatter = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
+        const formatFileSize = (bytes) => {
+            if (bytes >= 1000 * 1000) return `${sizeFormatter.format(bytes / (1000 * 1000))} MB`;
+            if (bytes >= 1000) return `${sizeFormatter.format(bytes / 1000)} KB`;
+            return `${bytes} B`;
+        };
+
+        fileInput.addEventListener('change', () => {
+            fileList.replaceChildren();
+            const files = Array.from(fileInput.files);
+            const totalBytes = files.reduce((total, file) => total + file.size, 0);
+            const errors = [];
+            if (files.length > maxFileCount) errors.push(`Select no more than ${maxFileCount} files.`);
+            if (totalBytes > maxTotalBytes) errors.push(`Combined file size must not exceed ${maxTotalSize}.`);
+
+            const status = document.createElement('div');
+            status.className = errors.length ? 'validation-message' : 'helper-text';
+            status.textContent = errors.length
+                ? errors.join(' ')
+                : `${files.length} file${files.length === 1 ? '' : 's'} selected · ${formatFileSize(totalBytes)} of ${maxTotalSize}.`;
+            fileList.appendChild(status);
+
+            files.forEach(file => {
+                const item = document.createElement('div');
+                item.textContent = `${file.name} · ${formatFileSize(file.size)}`;
+                fileList.appendChild(item);
+            });
+
+            fileInput.setCustomValidity(errors.join(' '));
+            if (errors.length) fileInput.setAttribute('aria-invalid', 'true');
+            else fileInput.removeAttribute('aria-invalid');
         });
     }
 
@@ -79,10 +172,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Font Size Management
     const setFontSize = (size) => {
-        document.documentElement.style.setProperty('--font-size', size + 'rem');
-        localStorage.setItem('fontSize', size);
+        const clampedSize = Math.min(2, Math.max(0.7, Number(size.toFixed(1))));
+        document.documentElement.style.setProperty('--font-size', clampedSize + 'rem');
+        localStorage.setItem('fontSize', clampedSize);
     };
-    const getFontSize = () => parseFloat(localStorage.getItem('fontSize')) || 1;
+    const getFontSize = () => Math.min(2, Math.max(0.7, parseFloat(localStorage.getItem('fontSize')) || 1));
 
     const incBtn = document.getElementById('increase-font');
     const decBtn = document.getElementById('decrease-font');
@@ -94,18 +188,4 @@ document.addEventListener('DOMContentLoaded', function () {
 
     setFontSize(getFontSize());
 
-    // File List Preview
-    const fileInput = document.getElementById('fileInputFiles');
-    const fileList = document.getElementById('fileList');
-    if (fileInput && fileList) {
-        fileInput.addEventListener('change', () => {
-            fileList.innerHTML = '';
-            Array.from(fileInput.files).forEach(file => {
-                const div = document.createElement('div');
-                div.className = 'mt-2 text-sm text-secondary flex items-center gap-2';
-                div.innerHTML = `<svg class="icon w-4 h-4" viewBox="0 0 24 24"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg> <span>${file.name}</span>`;
-                fileList.appendChild(div);
-            });
-        });
-    }
 });

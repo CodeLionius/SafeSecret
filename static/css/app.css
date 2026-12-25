@@ -6,10 +6,59 @@
     --accent-glow: rgba(56, 189, 248, 0.3);
     --text-primary: #f1f5f9;
     --text-secondary: #94a3b8;
+    --input-bg: rgba(15, 23, 42, 0.7);
+    --input-bg-focus: rgba(15, 23, 42, 0.9);
     --danger: #ef4444;
     --success: #22c55e;
-    --font-main: 'Inter', system-ui, -apple-system, sans-serif;
-    --font-logo: 'Outfit', sans-serif;
+    --font-main: system-ui, -apple-system, sans-serif;
+    --font-logo: system-ui, -apple-system, sans-serif;
+}
+
+.form-text,
+.helper-text {
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+}
+
+.validation-message {
+    color: var(--danger);
+    font-weight: 600;
+}
+
+.security-tip {
+    color: var(--text-primary);
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 0.75rem;
+}
+
+.text-accent {
+    color: var(--accent) !important;
+}
+
+.font-btn:focus-visible,
+.theme-toggle:focus-visible,
+.btn:focus-visible,
+a:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 3px;
+}
+
+.pin-fieldset {
+    min-width: 0;
+}
+
+.pin-fieldset legend {
+    float: none;
+    width: auto;
+}
+
+.pin-box {
+    min-width: 0;
+}
+
+#fileList {
+    overflow-wrap: anywhere;
 }
 
 [data-theme="light"] {
@@ -17,8 +66,14 @@
     --glass-bg: rgba(255, 255, 255, 0.8);
     --glass-border: rgba(0, 0, 0, 0.1);
     --text-primary: #1e293b;
-    --text-secondary: #64748b;
+    --text-secondary: #475569;
     --accent: #0284c7;
+    --input-bg: rgba(255, 255, 255, 0.92);
+    --input-bg-focus: #ffffff;
+}
+
+html {
+    font-size: var(--font-size, 1rem);
 }
 
 body {
@@ -79,7 +134,7 @@ body {
 }
 
 .form-control {
-    background: rgba(15, 23, 42, 0.5);
+    background: var(--input-bg);
     border: 1px solid var(--glass-border);
     border-radius: 12px;
     color: var(--text-primary);
@@ -88,11 +143,29 @@ body {
 }
 
 .form-control:focus {
-    background: rgba(15, 23, 42, 0.7);
+    background: var(--input-bg-focus);
     border-color: var(--accent);
     box-shadow: 0 0 0 4px var(--accent-glow);
     outline: none;
     color: var(--text-primary);
+}
+
+.form-control::placeholder {
+    color: var(--text-secondary);
+    opacity: 1;
+}
+
+.form-control[type="file"]::file-selector-button {
+    margin: -0.75rem 1rem -0.75rem -1rem;
+    padding: 0.75rem 1rem;
+    color: var(--text-primary);
+    background: var(--glass-bg);
+    border: 0;
+    border-right: 1px solid var(--glass-border);
+}
+
+.form-control[type="file"]::file-selector-button:hover {
+    background: var(--glass-border);
 }
 
 textarea.form-control {
@@ -106,12 +179,14 @@ textarea.form-control {
 }
 
 .pin-box {
-    width: 100%;
+    flex: 1 1 0;
+    width: auto;
     height: 60px;
     text-align: center;
     font-size: 1.5rem;
     font-weight: 600;
     border-radius: 12px;
+    padding: 0.5rem 0;
 }
 
 .btn-primary {

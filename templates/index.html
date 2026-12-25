@@ -5,11 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SafeSecret - Secure Sharing</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@700;800&display=swap"
-    rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css"
+    rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN"
+    crossorigin="anonymous">
   <link href="{{ url_for('static', filename='css/app.css') }}" rel="stylesheet">
 </head>
 
@@ -26,17 +24,13 @@
         <div class="logo">SafeSecret</div>
         <p class="subtitle">Securely share confidential information with self-destructing links</p>
 
-        <div
-          class="alert alert-primary bg-primary bg-opacity-10 border-primary border-opacity-25 text-primary text-start small mb-4 py-2">
-          <div class="d-flex align-items-center gap-2">
-            <svg class="icon flex-shrink-0" style="width: 16px; height: 16px;" viewBox="0 0 24 24">
-              <circle cx="12" cy="12" r="10" />
-              <line x1="12" y1="16" x2="12" y2="12" />
-              <line x1="12" y1="8" x2="12.01" y2="8" />
-            </svg>
-            <span><strong>Tip:</strong> For maximum security, share the generated link via <a href="https://signal.org"
-                target="_blank" class="text-accent underline">Signal</a>.</span>
-          </div>
+        <div class="security-tip d-flex align-items-center gap-2 text-start small mb-4 p-3" role="note">
+          <svg class="icon flex-shrink-0" style="color: var(--accent); width: 16px; height: 16px;" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="16" x2="12" y2="12" />
+            <line x1="12" y1="8" x2="12.01" y2="8" />
+          </svg>
+          <span><strong>Security tip:</strong> Share the link and PIN through separate channels. Anyone with both can open the secret.</span>
         </div>
 
         <div class="glass-card">
@@ -51,6 +45,7 @@
           {% endwith %}
 
           <form id="secret-form" method="post" enctype="multipart/form-data" autocomplete="off" action="/">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="mb-4">
               <label for="message" class="form-label">Secret Message</label>
               <textarea class="form-control" id="message" name="message"
@@ -58,32 +53,43 @@
             </div>
 
             <div class="mb-4">
-              <label class="form-label">Attach Files (Encrypted)</label>
-              <input type="file" id="fileInputFiles" name="files" multiple class="form-control">
-              <div id="fileList"></div>
+              <label class="form-label" for="fileInputFiles">Attach files (encrypted)</label>
+              <input type="file" id="fileInputFiles" name="files" multiple class="form-control"
+                aria-describedby="file-help fileList">
+              <div id="file-help" class="helper-text mt-2">Up to 5 files; 10.49 MB (10,485,760 B) total. One file can use all of it.</div>
+              <div id="fileList" class="helper-text mt-2" role="status" aria-live="polite" aria-atomic="true"></div>
             </div>
 
             <div class="row g-4 mb-4">
-              <div class="col-md-7">
-                <label class="form-label">Create a 5-char PIN</label>
-                <div class="pin-input">
-                  <input type="text" maxlength="1" class="form-control pin-box" required pattern="[A-Za-z0-9]">
-                  <input type="text" maxlength="1" class="form-control pin-box" required pattern="[A-Za-z0-9]">
-                  <input type="text" maxlength="1" class="form-control pin-box" required pattern="[A-Za-z0-9]">
-                  <input type="text" maxlength="1" class="form-control pin-box" required pattern="[A-Za-z0-9]">
-                  <input type="text" maxlength="1" class="form-control pin-box" required pattern="[A-Za-z0-9]">
+              <fieldset class="col-md-7 pin-fieldset">
+                <legend class="form-label fs-6">Create a 5-character PIN</legend>
+                <div class="pin-input" role="group" aria-describedby="pin-help">
+                  <input type="text" maxlength="1" class="form-control pin-box" required pattern="[A-Za-z0-9]"
+                    inputmode="text" autocomplete="off" aria-label="PIN character 1 of 5">
+                  <input type="text" maxlength="1" class="form-control pin-box" required pattern="[A-Za-z0-9]"
+                    inputmode="text" autocomplete="off" aria-label="PIN character 2 of 5">
+                  <input type="text" maxlength="1" class="form-control pin-box" required pattern="[A-Za-z0-9]"
+                    inputmode="text" autocomplete="off" aria-label="PIN character 3 of 5">
+                  <input type="text" maxlength="1" class="form-control pin-box" required pattern="[A-Za-z0-9]"
+                    inputmode="text" autocomplete="off" aria-label="PIN character 4 of 5">
+                  <input type="text" maxlength="1" class="form-control pin-box" required pattern="[A-Za-z0-9]"
+                    inputmode="text" autocomplete="off" aria-label="PIN character 5 of 5">
                 </div>
+                <div id="pin-help" class="helper-text mt-2">Letters and numbers are allowed.</div>
                 <input type="hidden" name="pin" id="pin" required>
-              </div>
+              </fieldset>
               <div class="col-md-5">
-                <label class="form-label">Lifetime</label>
+                <label class="form-label" for="exp">Lifetime</label>
                 <div class="input-group">
-                  <input type="number" class="form-control" name="exp" id="exp" value="15" min="1" max="1440">
-                  <select class="form-select" name="exp_unit" id="exp_unit">
-                    <option value="minutes">Mins</option>
+                  <input type="number" class="form-control" name="exp" id="exp" value="15" min="1" max="1440"
+                    aria-describedby="expiration-help" required>
+                  <label class="visually-hidden" for="exp_unit">Lifetime unit</label>
+                  <select class="form-select" name="exp_unit" id="exp_unit" aria-describedby="expiration-help">
+                    <option value="minutes">Minutes</option>
                     <option value="hours">Hours</option>
                   </select>
                 </div>
+                <div id="expiration-help" class="helper-text mt-2">Maximum: 24 hours.</div>
               </div>
             </div>
 
@@ -96,8 +102,6 @@
     </div>
   </main>
 
-  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
   <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 
