@@ -67,6 +67,28 @@ Terminate HTTPS at a trusted proxy and run the app with a production WSGI server
 gunicorn --workers 1 --bind 0.0.0.0:8000 app:app
 ```
 
+### Render
+
+The repository includes a [`render.yaml`](./render.yaml) blueprint. Generate the
+Fernet key locally before creating or updating the Render service:
+
+```bash
+python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+In the Render Dashboard, set the following environment variables:
+
+```text
+APP_ENV=production
+PUBLIC_BASE_URL=https://safesecret-1.onrender.com
+SECRET_KEY=<a-long-random-session-signing-key>
+FERNET_KEY=<the-generated-Fernet-key>
+```
+
+Use the exact HTTPS hostname for `PUBLIC_BASE_URL`. Keep `FERNET_KEY` unchanged
+after deployment because it is required to decrypt secrets already stored in
+memory. Secrets are lost whenever the Render instance restarts.
+
 The current secret store is memory-only and process-local; use one worker and
 expect secrets to be lost on restart. Do not set `STORAGE_MODE` to a disk mode.
 For multi-worker rate limiting, configure `RATELIMIT_STORAGE_URI` to a shared
